@@ -439,10 +439,9 @@ def generate_report(
     report += "| 类别 | Precision | Recall | F1-score | Support |\n"
     report += "|------|-----------|--------|----------|--------|\n"
 
-    for label in ['-1', '0', '1']:
-        if label in metrics['classification_report']:
-            cr = metrics['classification_report'][label]
-            report += f"| {label} | {cr['precision']:.4f} | {cr['recall']:.4f} | {cr['f1-score']:.4f} | {int(cr['support'])} |\n"
+    for label in sorted([k for k in metrics['classification_report'].keys() if k not in ['macro avg', 'weighted avg', 'accuracy']]):
+        cr = metrics['classification_report'][label]
+        report += f"| {label} | {cr['precision']:.4f} | {cr['recall']:.4f} | {cr['f1-score']:.4f} | {int(cr['support'])} |\n"
 
     report += f"| avg | {metrics['classification_report']['macro avg']['precision']:.4f} | "
     report += f"{metrics['classification_report']['macro avg']['recall']:.4f} | "
