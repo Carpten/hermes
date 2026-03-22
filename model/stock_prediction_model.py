@@ -1,5 +1,7 @@
 import sqlite3
 import pandas as pd
+import numpy as np
+import os
 from typing import List
 import logging
 
@@ -143,3 +145,151 @@ def load_stock_basic(db_path: str = DB_PATH) -> pd.DataFrame:
         raise
     finally:
         conn.close()
+
+
+def build_feature_dataframe(
+    financial_df: pd.DataFrame,
+    market_df: pd.DataFrame,
+    target_years: List[str],
+    stock_basic_df: pd.DataFrame = None
+) -> pd.DataFrame:
+    """
+    构建特征DataFrame
+
+    Args:
+        financial_df: 财务指标数据（多年度）
+        market_df: 市场指标数据（单日期）
+        target_years: 目标年度，如 ['20211231', '20221231']
+        stock_basic_df: 股票基础信息，用于过滤上市股票
+
+    Returns:
+        特征DataFrame，每个股票一行，包含29个特征
+    """
+    financial_filtered = financial_df[financial_df['end_date'].isin(target_years)].copy()
+
+    pivot_cols = [
+        'roe', 'netprofit_margin', 'grossprofit_margin',
+        'debt_to_assets', 'current_ratio', 'assets_turn',
+        'ar_turn', 'revenue_yoy', 'netprofit_yoy', 'assets_yoy'
+    ]
+
+    financial_pivot = financial_filtered.pivot_table(
+        index='ts_code',
+        columns='end_date',
+        values=pivot_cols
+    )
+
+    financial_pivot.columns = [f"{col}_{year}" for col, year in financial_pivot.columns]
+
+    market_selected = market_df[['ts_code', 'pe_ttm', 'pb', 'total_mv']].copy()
+    market_selected['total_mv'] = np.log(market_selected['total_mv'])
+
+    features_df = financial_pivot.reset_index().merge(
+        market_selected,
+        on='ts_code',
+        how='inner'
+    )
+
+    if stock_basic_df is not None:
+        valid_stocks = stock_basic_df['ts_code'].tolist()
+        features_df = features_df[features_df['ts_code'].isin(valid_stocks)]
+        logger.info(f"过滤后保留上市股票: {len(features_df)} 个样本")
+
+    logger.info(f"构建特征数据: {len(features_df)} 个样本, {features_df.shape[1]-1} 个特征")
+    return features_df
+
+
+def create_labels(
+    price_change_df: pd.DataFrame,
+    target_year: str
+) -> pd.DataFrame:
+    """
+    创建标签（前20%=1, 后20%=-1, 中间=0）
+
+    Args:
+        price_change_df: 股价涨幅数据
+        target_year: 目标年度，如 '20221231'
+
+    Returns:
+        包含ts_code和label的DataFrame
+    """
+    filtered = price_change_df[price_change_df['end_date'] == target_year].copy()
+
+    q20 = filtered['price_change_pct'].quantile(0.2)
+    q80 = filtered['price_change_pct'].quantile(0.8)
+
+    logger.info(f"标签分位数: 20%={q20:.2f}%, 80%={q80:.2f}%")
+
+    filtered['label'] = np.where(
+        filtered['price_change_pct'] > q80, 1,
+        np.where(filtered['price_change_pct'] < q20, -1, 0)
+    )
+
+    logger.info(f"标签分布: 标签1={len(filtered[filtered['label']==1]}, "
+                f"标签-1={len(filtered[filtered['label']==-1]}, "
+                f"标签0={len(filtered[filtered['label']==0])}")
+
+    return filtered[['ts_code', 'label']]
+
+
+def remove_missing_samples(
+    features_df: pd.DataFrame,
+    labels_df: pd.DataFrame
+) -> tuple:
+    """
+    删除包含缺失值的样本
+
+    Args:
+        features_df: 特征DataFrame
+        labels_df: 标签DataFrame
+
+    Returns:
+        (清洗后的特征, 清洗后的标签, 缺失比例)
+    """
+    original_count = len(features_df)
+
+    merged = features_df.merge(labels_df, on='ts_code', how='inner')
+
+    cleaned = merged.dropna()
+
+    ts_codes = cleaned['ts_code']
+    labels = cleaned['label']
+    features = cleaned.drop(['ts_code', 'label'], axis=1)
+
+    cleaned_count = len(features)
+    missing_ratio = (original_count - cleaned_count) / original_count * 100
+
+    logger.info(f"缺失值处理: 原始={original_count}, 清洗后={cleaned_count}, "
+                f"缺失比例={missing_ratio:.2f}%")
+
+    return features, labels, missing_ratio
+
+
+def save_samples(
+    features: pd.DataFrame,
+    labels: pd.Series,
+    ts_codes: pd.Series,
+    output_dir: str,
+    prefix: str = 'train'
+):
+    """
+    保存正负样本到CSV
+
+    Args:
+        features: 特征DataFrame
+        labels: 标签Series
+        ts_codes: 股票代码Series
+        output_dir: 输出目录
+        prefix: 文件名前缀（train或val）
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    df = pd.concat([ts_codes, features, labels], axis=1)
+
+    positive = df[df['label'] == 1]
+    positive.to_csv(os.path.join(output_dir, f'{prefix}_positive.csv'), index=False)
+    logger.info(f"保存{prefix}正样本: {len(positive)} 条")
+
+    negative = df[df['label'] == -1]
+    negative.to_csv(os.path.join(output_dir, f'{prefix}_negative.csv'), index=False)
+    logger.info(f"保存{prefix}负样本: {len(negative)} 条")
