@@ -163,7 +163,7 @@ def build_feature_dataframe(
         stock_basic_df: 股票基础信息，用于过滤上市股票
 
     Returns:
-        特征DataFrame，每个股票一行，包含29个特征
+        特征DataFrame，每个股票一行，包含23个特征（10个财务指标×2年 + 3个市场指标）
     """
     financial_filtered = financial_df[financial_df['end_date'].isin(target_years)].copy()
 
@@ -225,9 +225,10 @@ def create_labels(
         np.where(filtered['price_change_pct'] < q20, -1, 0)
     )
 
-    logger.info(f"标签分布: 标签1={len(filtered[filtered['label']==1]}, "
-                f"标签-1={len(filtered[filtered['label']==-1]}, "
-                f"标签0={len(filtered[filtered['label']==0])}")
+    label1_count = len(filtered[filtered['label']==1])
+    label_neg1_count = len(filtered[filtered['label']==-1])
+    label0_count = len(filtered[filtered['label']==0])
+    logger.info(f"标签分布: 标签1={label1_count}, 标签-1={label_neg1_count}, 标签0={label0_count}")
 
     return filtered[['ts_code', 'label']]
 
