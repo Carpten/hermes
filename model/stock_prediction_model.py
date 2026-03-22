@@ -2,8 +2,10 @@ import sqlite3
 import pandas as pd
 import numpy as np
 import os
-from typing import List
+from typing import List, Dict
 import logging
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -306,3 +308,147 @@ def save_samples(
     negative = df[df['label'] == -1]
     negative.to_csv(os.path.join(output_dir, f'{prefix}_negative.csv'), index=False)
     logger.info(f"保存{prefix}负样本: {len(negative)} 条")
+
+
+def train_model(
+    X_train: pd.DataFrame,
+    y_train: pd.Series
+) -> RandomForestClassifier:
+    """
+    训练随机森林模型
+
+    Args:
+        X_train: 训练特征
+        y_train: 训练标签
+
+    Returns:
+        训练好的模型
+    """
+    model = RandomForestClassifier(
+        n_estimators=100,
+        random_state=42,
+        n_jobs=-1
+    )
+
+    logger.info("开始训练随机森林模型...")
+    model.fit(X_train, y_train)
+
+    return model
+
+
+def evaluate_model(
+    model: RandomForestClassifier,
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    X_val: pd.DataFrame,
+    y_val: pd.Series
+) -> Dict:
+    """
+    评估模型性能
+
+    Args:
+        model: 训练好的模型
+        X_train: 训练特征
+        y_train: 训练标签
+        X_val: 验证特征
+        y_val: 验证标签
+
+    Returns:
+        评估指标字典
+    """
+    # 训练集预测
+    y_train_pred = model.predict(X_train)
+    train_acc = accuracy_score(y_train, y_train_pred)
+
+    # 验证集预测
+    y_val_pred = model.predict(X_val)
+
+    metrics = {
+        'train_accuracy': train_acc,
+        'val_accuracy': accuracy_score(y_val, y_val_pred),
+        'confusion_matrix': confusion_matrix(y_val, y_val_pred),
+        'classification_report': classification_report(y_val, y_val_pred, output_dict=True),
+        'train_samples': len(X_train),
+        'val_samples': len(X_val),
+        'train_label_counts': y_train.value_counts().to_dict(),
+        'val_label_counts': y_val.value_counts().to_dict()
+    }
+
+    logger.info(f"训练集准确率: {train_acc:.4f}")
+    logger.info(f"验证集准确率: {metrics['val_accuracy']:.4f}")
+
+    return metrics
+
+
+def generate_report(
+    metrics: Dict,
+    feature_importance: np.ndarray,
+    feature_names: List[str],
+    missing_ratio_train: float,
+    missing_ratio_val: float,
+    output_path: str
+):
+    """
+    生成Markdown评估报告
+
+    Args:
+        metrics: 评估指标
+        feature_importance: 特征重要性
+        feature_names: 特征名称
+        missing_ratio_train: 训练集缺失比例
+        missing_ratio_val: 验证集缺失比例
+        output_path: 输出路径
+    """
+    # 特征重要性排序
+    importance_df = pd.DataFrame({
+        'feature': feature_names,
+        'importance': feature_importance
+    }).sort_values('importance', ascending=False)
+
+    report = f"""# 股票预测模型训练报告
+
+## 数据统计
+- 训练样本数：{metrics['train_samples']}
+- 验证样本数：{metrics['val_samples']}
+- 训练集正样本（标签=1）：{metrics['train_label_counts'].get(1, 0)}
+- 训练集负样本（标签=-1）：{metrics['train_label_counts'].get(-1, 0)}
+- 训练集中性样本（标签=0）：{metrics['train_label_counts'].get(0, 0)}
+- 验证集正样本（标签=1）：{metrics['val_label_counts'].get(1, 0)}
+- 验证集负样本（标签=-1）：{metrics['val_label_counts'].get(-1, 0)}
+- 验证集中性样本（标签=0）：{metrics['val_label_counts'].get(0, 0)}
+- 缺失数据比例：训练集{missing_ratio_train:.2f}%，验证集{missing_ratio_val:.2f}%
+
+## 模型性能
+- 训练准确率: {metrics['train_accuracy']:.4f}
+- 验证准确率: {metrics['val_accuracy']:.4f}
+
+## 混淆矩阵（验证集）
+| 真实\\预测 | -1 | 0 | 1 |
+|------------|----|---|---|
+| -1         | {metrics['confusion_matrix'][0,0]} | {metrics['confusion_matrix'][0,1]} | {metrics['confusion_matrix'][0,2]} |
+| 0          | {metrics['confusion_matrix'][1,0]} | {metrics['confusion_matrix'][1,1]} | {metrics['confusion_matrix'][1,2]} |
+| 1          | {metrics['confusion_matrix'][2,0]} | {metrics['confusion_matrix'][2,1]} | {metrics['confusion_matrix'][2,2]} |
+
+## 特征重要性Top10
+"""
+
+    for i, row in enumerate(importance_df.head(10).itertuples(index=False), 1):
+        report += f"{i}. {row.feature}: {row.importance:.4f}\n"
+
+    report += "\n## 分类报告（验证集）\n"
+    report += "| 类别 | Precision | Recall | F1-score | Support |\n"
+    report += "|------|-----------|--------|----------|--------|\n"
+
+    for label in ['-1', '0', '1']:
+        if label in metrics['classification_report']:
+            cr = metrics['classification_report'][label]
+            report += f"| {label} | {cr['precision']:.4f} | {cr['recall']:.4f} | {cr['f1-score']:.4f} | {int(cr['support'])} |\n"
+
+    report += f"| avg | {metrics['classification_report']['macro avg']['precision']:.4f} | "
+    report += f"{metrics['classification_report']['macro avg']['recall']:.4f} | "
+    report += f"{metrics['classification_report']['macro avg']['f1-score']:.4f} |\n"
+
+    with open(output_path, 'w', encoding='utf-8') as f:
+        f.write(report)
+
+    logger.info(f"报告已保存: {output_path}")
