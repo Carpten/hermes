@@ -443,9 +443,10 @@ def generate_report(
         cr = metrics['classification_report'][label]
         report += f"| {label} | {cr['precision']:.4f} | {cr['recall']:.4f} | {cr['f1-score']:.4f} | {int(cr['support'])} |\n"
 
-    report += f"| avg | {metrics['classification_report']['macro avg']['precision']:.4f} | "
-    report += f"{metrics['classification_report']['macro avg']['recall']:.4f} | "
-    report += f"{metrics['classification_report']['macro avg']['f1-score']:.4f} |\n"
+    if 'macro avg' in metrics['classification_report']:
+        report += f"| avg | {metrics['classification_report']['macro avg']['precision']:.4f} | "
+        report += f"{metrics['classification_report']['macro avg']['recall']:.4f} | "
+        report += f"{metrics['classification_report']['macro avg']['f1-score']:.4f} |\n"
 
     with open(output_path, 'w', encoding='utf-8') as f:
         f.write(report)
