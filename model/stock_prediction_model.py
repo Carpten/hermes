@@ -182,6 +182,7 @@ def build_feature_dataframe(
     financial_pivot.columns = [f"{col}_{year}" for col, year in financial_pivot.columns]
 
     market_selected = market_df[['ts_code', 'pe_ttm', 'pb', 'total_mv']].copy()
+    market_selected = market_selected[market_selected['total_mv'] > 0].copy()
     market_selected['total_mv'] = np.log(market_selected['total_mv'])
 
     features_df = financial_pivot.reset_index().merge(
@@ -214,6 +215,10 @@ def create_labels(
         包含ts_code和label的DataFrame
     """
     filtered = price_change_df[price_change_df['end_date'] == target_year].copy()
+
+    if len(filtered) == 0:
+        logger.warning(f"No price change data for year {target_year}")
+        return pd.DataFrame(columns=['ts_code', 'label'])
 
     q20 = filtered['price_change_pct'].quantile(0.2)
     q80 = filtered['price_change_pct'].quantile(0.8)
@@ -249,7 +254,14 @@ def remove_missing_samples(
     """
     original_count = len(features_df)
 
+    if original_count == 0:
+        return features_df, pd.Series(dtype=int), 0.0
+
+    pre_merge_count = len(features_df)
     merged = features_df.merge(labels_df, on='ts_code', how='inner')
+
+    if len(merged) < pre_merge_count:
+        logger.warning(f"Merge dropped {pre_merge_count - len(merged)} samples due to missing labels")
 
     cleaned = merged.dropna()
 
