@@ -1,6 +1,6 @@
 import sqlite3
 import pandas as pd
-from typing import List, Dict
+from typing import List
 import logging
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
