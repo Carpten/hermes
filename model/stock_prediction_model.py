@@ -41,9 +41,7 @@ def load_financial_indicators(
             SELECT ts_code, end_date,
                    roe, netprofit_margin, grossprofit_margin,
                    debt_to_assets, current_ratio, assets_turn,
-                   operating_cash_ratio, rd_exp_to_revenue,
-                   sales_cost_rate, contract_liabilities_ratio, ar_turn,
-                   revenue_yoy, netprofit_yoy, assets_yoy, contract_liab_yoy
+                   ar_turn, revenue_yoy, netprofit_yoy, assets_yoy
             FROM fina_indicator
             WHERE end_date IN ({placeholders})
         """
@@ -123,7 +121,7 @@ def load_price_changes(
 
 def load_stock_basic(db_path: str = DB_PATH) -> pd.DataFrame:
     """
-    从数据库加载股票基础信息，过滤正常上市股票
+    从数据库加载股票基础信息
 
     Args:
         db_path: 数据库路径
@@ -134,9 +132,8 @@ def load_stock_basic(db_path: str = DB_PATH) -> pd.DataFrame:
     conn = get_db_connection(db_path)
     try:
         query = """
-            SELECT ts_code, list_status
+            SELECT ts_code
             FROM stock_basic
-            WHERE list_status = 'L'
         """
         df = pd.read_sql(query, conn)
         logger.info(f"加载股票基础信息: {len(df)} 条记录")
