@@ -45,7 +45,7 @@ def load_financial_indicators(
             SELECT ts_code, end_date,
                    roe, netprofit_margin, grossprofit_margin,
                    debt_to_assets, current_ratio, assets_turn,
-                   ar_turn, revenue_yoy, netprofit_yoy, assets_yoy
+                   ar_turn, or_yoy, netprofit_yoy, assets_yoy
             FROM fina_indicator
             WHERE end_date IN ({placeholders})
         """
@@ -172,7 +172,7 @@ def build_feature_dataframe(
     pivot_cols = [
         'roe', 'netprofit_margin', 'grossprofit_margin',
         'debt_to_assets', 'current_ratio', 'assets_turn',
-        'ar_turn', 'revenue_yoy', 'netprofit_yoy', 'assets_yoy'
+        'ar_turn', 'or_yoy', 'netprofit_yoy', 'assets_yoy'
     ]
 
     financial_pivot = financial_filtered.pivot_table(
@@ -181,7 +181,10 @@ def build_feature_dataframe(
         values=pivot_cols
     )
 
-    financial_pivot.columns = [f"{col}_{year}" for col, year in financial_pivot.columns]
+    # Rename columns to use position instead of year for consistency across train/val
+    # Create a mapping from year to position
+    year_to_pos = {year: idx for idx, year in enumerate(target_years)}
+    financial_pivot.columns = [f"{col}_y{year_to_pos[year]}" for col, year in financial_pivot.columns]
 
     market_selected = market_df[['ts_code', 'pe_ttm', 'pb', 'total_mv']].copy()
     market_selected = market_selected[market_selected['total_mv'] > 0].copy()
@@ -252,12 +255,12 @@ def remove_missing_samples(
         labels_df: 标签DataFrame
 
     Returns:
-        (清洗后的特征, 清洗后的标签, 缺失比例)
+        (清洗后的特征, 清洗后的标签, ts_codes, 缺失比例)
     """
     original_count = len(features_df)
 
     if original_count == 0:
-        return features_df, pd.Series(dtype=int), 0.0
+        return features_df, pd.Series(dtype=int), pd.Series(dtype=str), 0.0
 
     pre_merge_count = len(features_df)
     merged = features_df.merge(labels_df, on='ts_code', how='inner')
@@ -267,9 +270,9 @@ def remove_missing_samples(
 
     cleaned = merged.dropna()
 
-    ts_codes = cleaned['ts_code']
-    labels = cleaned['label']
-    features = cleaned.drop(['ts_code', 'label'], axis=1)
+    ts_codes = cleaned['ts_code'].reset_index(drop=True)
+    labels = cleaned['label'].reset_index(drop=True)
+    features = cleaned.drop(['ts_code', 'label'], axis=1).reset_index(drop=True)
 
     cleaned_count = len(features)
     missing_ratio = (original_count - cleaned_count) / original_count * 100
@@ -277,7 +280,7 @@ def remove_missing_samples(
     logger.info(f"缺失值处理: 原始={original_count}, 清洗后={cleaned_count}, "
                 f"缺失比例={missing_ratio:.2f}%")
 
-    return features, labels, missing_ratio
+    return features, labels, ts_codes, missing_ratio
 
 
 def save_samples(
@@ -299,7 +302,9 @@ def save_samples(
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    df = pd.concat([ts_codes, features, labels], axis=1)
+    ts_codes_df = ts_codes.to_frame('ts_code')
+    labels_df = labels.to_frame('label')
+    df = pd.concat([ts_codes_df, features, labels_df], axis=1)
 
     positive = df[df['label'] == 1]
     positive.to_csv(os.path.join(output_dir, f'{prefix}_positive.csv'), index=False)

@@ -1,5 +1,6 @@
 import sys
 import os
+import pandas as pd
 sys.path.insert(0, r'D:\aiprojects\hermes\model')
 
 from stock_prediction_model import (
@@ -20,12 +21,12 @@ def main():
 
     # 训练集数据
     financial_train = load_financial_indicators(['20211231', '20221231'])
-    market_train = load_daily_basic('2023-04-28')
+    market_train = load_daily_basic('20230428')
     price_change_train = load_price_changes(['20221231'])
 
     # 验证集数据
     financial_val = load_financial_indicators(['20221231', '20231231'])
-    market_val = load_daily_basic('2024-04-30')
+    market_val = load_daily_basic('20240430')
     price_change_val = load_price_changes(['20231231'])
 
     # 2. 构建特征和标签
@@ -42,18 +43,18 @@ def main():
 
     # 3. 数据清洗
     logger.info("步骤3: 数据清洗")
-    X_train, y_train, missing_ratio_train = remove_missing_samples(features_train, labels_train)
-    X_val, y_val, missing_ratio_val = remove_missing_samples(features_val, labels_val)
+    X_train, y_train, ts_codes_train, missing_ratio_train = remove_missing_samples(features_train, labels_train)
+    X_val, y_val, ts_codes_val, missing_ratio_val = remove_missing_samples(features_val, labels_val)
 
     # 4. 保存样本
     logger.info("步骤4: 保存样本")
     output_dir = r'D:\aiprojects\hermes\model\data'
 
     # 保存训练集样本
-    save_samples(X_train, y_train, X_train.index, output_dir, 'train')
+    save_samples(X_train, y_train, ts_codes_train, output_dir, 'train')
 
     # 保存验证集样本
-    save_samples(X_val, y_val, X_val.index, output_dir, 'val')
+    save_samples(X_val, y_val, ts_codes_val, output_dir, 'val')
 
     # 5. 训练模型
     logger.info("步骤5: 训练模型")
