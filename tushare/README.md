@@ -595,12 +595,7 @@
 | 字段名 | 类型 | 说明 | 示例 |
 |--------|------|------|------|
 | ts_code | str | 股票代码 | 600000.SH |
-| ann_date | str | 公告日期 | 20210430 |
-| end_date | str | 报告期 | 20201231 |
-| recent_one_year_price_change_pct | float | 最近一年涨幅（%） | 6.67 |
-| recent_start_date | str | 最近一年涨幅起始日期（上年4月最后一个交易日） | 20230430 |
-| recent_end_date | str | 最近一年涨幅结束日期（本年4月最后一个交易日） | 20240430 |
-| price_change_pct | float | 公告后一年涨幅（%） | 8.50 |
-| start_date | str | 公告后一年涨幅起始日期（本年4月最后一个交易日） | 20240430 |
-| end_date_range | str | 公告后一年涨幅结束日期（次年4月最后一个交易日） | 20250430 |
-| actual_end_date | str | 实际结束日期（若未到次年4月最后一个交易日则为最后一个交易日） | 20250320 |
+| ann_date | str | 年份 | 2023 |
+| recent_one_year_price_change_pct | float | 最近一年涨幅（year年4月最后一个交易日到year+1年4月最后一个交易日） | 1.05 |
+6: 1.05（表示上涨5%）|
+| price_change_pct | float | 公告后一年涨幅（year+1年4月最后一个交易日到year+2年4月最后一个交易日） | 1.08（表示上涨8%）|
